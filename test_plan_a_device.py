@@ -11,6 +11,67 @@ import pro_trials
 
 
 class AdbShellExecutionTests(TestCase):
+    def test_discovers_running_clone_port_from_mumu_metadata(self):
+        info = {
+            "0": {"is_android_started": False, "adb_port": 16384},
+            "8": {"is_android_started": True, "adb_port": 16640, "adb_host_ip": "127.0.0.1"},
+            "9": {"is_android_started": True, "adb_port": "invalid"},
+        }
+        self.assertEqual(pro_trials.parse_mumu_endpoints(info), ["127.0.0.1:16640"])
+
+    def test_list_excludes_stale_transport_and_connects_actual_clone_port(self):
+        def run(command, **kwargs):
+            if command[1] == "devices":
+                return subprocess.CompletedProcess(command, 0,
+                    "List of devices attached\n127.0.0.1:7555\tdevice\n127.0.0.1:16640\tdevice\n", "")
+            if command[1] == "connect":
+                self.assertEqual(command[2], "127.0.0.1:16640")
+                return subprocess.CompletedProcess(command, 0, b"connected", b"")
+            if command[2] == "127.0.0.1:7555":
+                raise subprocess.TimeoutExpired(command, 5)
+            return subprocess.CompletedProcess(command, 0, b"uid=0(root)", b"")
+        with patch.object(pro_trials, "adb_path", return_value="adb"), \
+             patch.object(pro_trials, "mumu_endpoints", return_value=["127.0.0.1:16640"]), \
+             patch.object(pro_trials.subprocess, "run", side_effect=run):
+            self.assertEqual(pro_trials.list_devices(dedupe=False), ["127.0.0.1:16640"])
+
+    def test_root_timeout_reports_transport_failure_not_missing_root(self):
+        with patch.object(device, "sh", side_effect=subprocess.TimeoutExpired("adb shell id", 8)), \
+             patch.object(device.time, "sleep"), \
+             self.assertRaisesRegex(RuntimeError, "ADB shell is unavailable"):
+            device.ensure_root()
+
+    def test_root_check_recovers_from_transient_timeout(self):
+        with patch.object(device, "sh", side_effect=[subprocess.TimeoutExpired("adb", 8), "uid=0(root)"]), \
+             patch.object(device.time, "sleep"):
+            device.ensure_root()
+
+    def test_root_restart_waits_for_device_and_rechecks_id(self):
+        ready = False
+        def sh(*args, **kwargs):
+            nonlocal ready
+            if args == ("root",):
+                return "restarting adbd as root"
+            if args == ("wait-for-device",):
+                ready = True
+                return ""
+            if args == ("shell", "id"):
+                return "uid=0(root)" if ready else "uid=2000(shell)"
+            raise AssertionError(args)
+        with patch.object(device, "sh", side_effect=sh):
+            device.ensure_root()
+
+    def test_failed_adb_command_retains_stderr(self):
+        result = subprocess.CompletedProcess([], 1, b"", b"error: device offline")
+        with patch.object(device.subprocess, "run", return_value=result), \
+             self.assertRaisesRegex(RuntimeError, "device offline"):
+            device.sh("shell", "id", check=True)
+
+    def test_non_root_su_result_reports_unavailable_root(self):
+        with patch.object(device, "sh", return_value="uid=2000(shell)"), \
+             self.assertRaisesRegex(RuntimeError, "Root is unavailable"):
+            device.ensure_root()
+
     def test_automatically_selects_first_online_device(self):
         devices = ["127.0.0.1:16384", "127.0.0.1:16416"]
         with patch.object(pro_trials, "list_devices", return_value=devices):

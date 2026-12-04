@@ -1,6 +1,7 @@
 """ADB, root, Frida, and Google One setup helpers for Plan A."""
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -50,7 +51,10 @@ def sh(*args, timeout=60, check=False):
         command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout,
     )
     if check and result.returncode != 0:
-        raise RuntimeError(result.stderr.decode("utf-8", "ignore")[:300])
+        detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError("ADB %s failed (exit %d): %s" % (
+            SERIAL or "device", result.returncode, detail[:300],
+        ))
     return result.stdout.decode("utf-8", "ignore").strip()
 
 
@@ -89,26 +93,47 @@ def pick_device():
 
 def ensure_root():
     def current_id():
-        try:
-            return sh("shell", "id", timeout=15)
-        except Exception:
-            return ""
+        for attempt in range(2):
+            try:
+                output = sh("shell", "id", timeout=8, check=True)
+                if not re.search(r"\buid=\d+", output):
+                    raise RuntimeError("shell id returned no valid user ID")
+                return output
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                if attempt == 1:
+                    raise RuntimeError(
+                        "Cannot check root on %s: ADB shell is unavailable (%s). "
+                        "Check this instance's ADB port and restart it if unresponsive." % (SERIAL, exc)
+                    ) from exc
+                time.sleep(1)
 
-    uid = current_id()
-    if "uid=0" not in uid:
-        try:
-            sh("root", timeout=20)
-            time.sleep(2)
-            uid = current_id()
-        except Exception:
-            pass
-    if "uid=0" not in uid:
-        try:
-            uid = sh("shell", "su -c id", timeout=15)
-        except Exception:
-            uid = ""
-    if "uid=0" not in uid:
-        sys.exit("The device is not rooted; enable ROOT in MuMu settings and restart it.")
+    def is_root(output):
+        return re.search(r"\buid=0(?:\D|$)", output) is not None
+
+    if is_root(current_id()):
+        return
+    root_error = ""
+    try:
+        sh("root", timeout=20, check=True)
+        sh("wait-for-device", timeout=10, check=True)
+        if is_root(current_id()):
+            return
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        root_error = str(exc)
+    try:
+        output = sh("shell", "su -c id", timeout=8, check=True)
+        if is_root(output):
+            return
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(
+            "Root access could not be verified on %s. adb root: %s; su: %s" % (
+                SERIAL, root_error or "did not grant root", exc,
+            )
+        ) from exc
+    raise RuntimeError(
+        "Root is unavailable on %s (su returned: %s). Enable ROOT for this "
+        "MuMu instance and restart it." % (SERIAL, output)
+    )
 
 
 def kill_frida_processes():

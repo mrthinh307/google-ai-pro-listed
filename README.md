@@ -33,7 +33,9 @@ Availability depends on your account; trial durations are not added together.
 
 - **Python / Frida error:** rerun `setup.bat` and read its error message.
 - **Moved project / broken .venv:** rename `.venv` and rerun `setup.bat`.
-- **Device offline / root error:** restart MuMu and verify Root and ADB debugging.
+- **Device offline / ADB timeout:** restart the affected MuMu instance; the tool
+  detects its actual ADB port, including cloned instances. A timeout does not
+  prove that root is disabled. Enable Root if a working shell reports no root access.
 - **No offers:** check the account directly in Google One.
 
 ## Development

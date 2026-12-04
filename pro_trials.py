@@ -15,7 +15,9 @@ Usage:
 """
 
 import argparse
+import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -149,16 +151,69 @@ def _device_fingerprint(adb, serial):
     return result.stdout.strip()
 
 
+def mumu_endpoints(adb):
+    """Read the actual ports of running MuMu instances, including clones."""
+    for parent in Path(adb).resolve().parents:
+        manager = parent / "nx_main" / "MuMuManager.exe"
+        if not manager.is_file():
+            continue
+        try:
+            result = subprocess.run(
+                [str(manager), "info", "-v", "all"], capture_output=True,
+                stdin=subprocess.DEVNULL, timeout=8, check=True,
+                text=True, encoding="utf-8", errors="replace",
+            )
+            return parse_mumu_endpoints(json.loads(result.stdout))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return []
+    return []
+
+
+def parse_mumu_endpoints(info):
+    endpoints = []
+    if not isinstance(info, dict):
+        return endpoints
+    for row in info.values():
+        if not isinstance(row, dict) or not row.get("is_android_started"):
+            continue
+        port = row.get("adb_port")
+        if isinstance(port, int) and 0 < port < 65536:
+            endpoints.append("%s:%d" % (row.get("adb_host_ip") or "127.0.0.1", port))
+    return endpoints
+
+
+def device_responds(adb, serial):
+    try:
+        result = subprocess.run(
+            [adb, "-s", serial, "shell", "-n", "id"], capture_output=True,
+            stdin=subprocess.DEVNULL, timeout=5,
+        )
+    except subprocess.TimeoutExpired:
+        print("[WARN] Skipping %s: ADB shell timed out; root status is unknown." % serial)
+        return False
+    except OSError as exc:
+        print("[WARN] Cannot probe %s: %s" % (serial, exc))
+        return False
+    if result.returncode != 0 or not re.search(rb"\buid=\d+", result.stdout):
+        print("[WARN] Skipping %s: %s" % (
+            serial, result.stderr.decode("utf-8", "replace").strip() or "no valid shell response",
+        ))
+        return False
+    return True
+
+
 def list_devices(dedupe=True):
     """Return online devices, collapsing multiple transports for one device."""
     adb = adb_path()
-    # Try common emulator ports.
-    try:
-        for port in ("16384", "16416", "16448", "7555", "62001", "21503"):
-            subprocess.run([adb, "connect", "127.0.0.1:%s" % port],
+    endpoints = mumu_endpoints(adb) or [
+        "127.0.0.1:" + port for port in ("16384", "16416", "16448", "7555", "62001", "21503")
+    ]
+    for endpoint in endpoints:
+        try:
+            subprocess.run([adb, "connect", endpoint],
                            capture_output=True, stdin=subprocess.DEVNULL, timeout=8)
-    except Exception:
-        pass
+        except (OSError, subprocess.SubprocessError):
+            continue
     try:
         out = subprocess.run([adb, "devices"], capture_output=True, text=True,
                              stdin=subprocess.DEVNULL, timeout=15,
@@ -171,7 +226,7 @@ def list_devices(dedupe=True):
         if not line or "\t" not in line:
             continue
         serial, state = line.split("\t", 1)
-        if state.strip() == "device":
+        if state.strip() == "device" and device_responds(adb, serial.strip()):
             devices.append(serial.strip())
     if not dedupe:
         return devices
