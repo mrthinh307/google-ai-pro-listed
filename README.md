@@ -18,11 +18,12 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 
 1. Open the emulator and wait for the Android home screen.
 2. Double-click `start_trials.bat`.
-3. Enter the displayed device serial, for example `127.0.0.1:16384`.
+3. The tool automatically selects and displays the first online device.
 4. Review the offers and checkout. Confirm manually in Google Play only after
    checking the price and renewal dates.
 
 Use `scan_trials.bat` to list offers without opening checkout.
+To use a different device, run `.venv\Scripts\python.exe pro_trials.py --serial SERIAL`.
 Availability depends on your account; trial durations are not added together.
 
 ## If something fails

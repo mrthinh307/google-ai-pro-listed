@@ -11,6 +11,20 @@ import pro_trials
 
 
 class AdbShellExecutionTests(TestCase):
+    def test_automatically_selects_first_online_device(self):
+        devices = ["127.0.0.1:16384", "127.0.0.1:16416"]
+        with patch.object(pro_trials, "list_devices", return_value=devices):
+            self.assertEqual(pro_trials.choose_serial(None), (devices[0], devices))
+
+    def test_no_online_devices_returns_no_selection(self):
+        with patch.object(pro_trials, "list_devices", return_value=[]):
+            self.assertEqual(pro_trials.choose_serial(None), (None, []))
+
+    def test_explicit_device_overrides_first_device(self):
+        devices = ["127.0.0.1:16384", "127.0.0.1:16416"]
+        with patch.object(pro_trials, "list_devices", return_value=devices):
+            self.assertEqual(pro_trials.choose_serial(devices[1]), (devices[1], devices))
+
     def test_shell_commands_are_noninteractive(self):
         device.ADB = "adb"
         device.SERIAL = "127.0.0.1:16384"

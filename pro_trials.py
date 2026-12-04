@@ -180,7 +180,7 @@ def list_devices(dedupe=True):
 
 
 def choose_serial(explicit):
-    """Select a device; require an explicit serial for multiple devices."""
+    """Use the explicit serial or the first online logical device."""
     devices = list_devices(dedupe=not bool(explicit))
     if explicit:
         if explicit not in devices:
@@ -192,11 +192,13 @@ def choose_serial(explicit):
             if explicit not in devices:
                 return None, devices
         return explicit, devices
-    if len(devices) == 1:
-        return devices[0], devices
     if not devices:
         return None, devices
-    return None, devices          # Do not choose automatically among multiple devices.
+    print("Online devices:")
+    for serial in devices:
+        print("  " + serial)
+    print("Automatically selected: %s" % devices[0])
+    return devices[0], devices
 
 
 # ---------------------------------------------------------------------------

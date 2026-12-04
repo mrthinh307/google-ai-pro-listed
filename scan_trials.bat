@@ -19,14 +19,7 @@ if errorlevel 1 (
 )
 echo Scan only. Checkout will not be opened.
 echo.
-echo --- Online devices ---
-"%PY%" "pro_trials.py" --list-devices
-echo.
-set "SERIAL="
-set /p "SERIAL=Serial: "
-if "%SERIAL%"=="" ( echo. & echo [ERROR] A serial is required. & pause & exit /b 1 )
-echo.
-"%PY%" "pro_trials.py" --scan --serial "%SERIAL%"
+"%PY%" "pro_trials.py" --scan
 set "RESULT=%ERRORLEVEL%"
 echo.
 pause

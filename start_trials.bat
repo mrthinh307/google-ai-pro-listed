@@ -24,17 +24,7 @@ echo ============================================================
 echo This tool lists trial offers and opens all of them in one checkout.
 echo Review the actual price and renewal terms in Google Play.
 echo.
-echo --- Online devices ---
-"%PY%" "pro_trials.py" --list-devices
-if errorlevel 1 exit /b 1
-set "SERIAL="
-set /p "SERIAL=Device serial: "
-if not defined SERIAL (
-  echo [ERROR] A device serial is required.
-  pause
-  exit /b 1
-)
-"%PY%" "pro_trials.py" --serial "%SERIAL%" --all-offers
+"%PY%" "pro_trials.py" --all-offers
 set "RESULT=%ERRORLEVEL%"
 echo.
 pause
