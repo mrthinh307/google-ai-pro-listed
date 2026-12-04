@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ VENDING = "com.android.vending"
 ADB = None
 SERIAL = None
 FRIDA_PROCESS = None
+USE_SU = False
 
 ADB_CANDIDATES = [
     os.environ.get("ADB_PATH", ""),
@@ -42,11 +44,19 @@ def find_adb():
     sys.exit("ADB not found; install Android platform-tools and add it to PATH.")
 
 
-def sh(*args, timeout=60, check=False):
+def adb_command(*args):
     command = [ADB] + (["-s", SERIAL] if SERIAL else []) + list(args)
     if args and args[0] == "shell":
-        shell_index = command.index("shell")
-        command.insert(shell_index + 1, "-n")
+        shell_args = list(args[1:])
+        if USE_SU:
+            script = shell_args[0] if len(shell_args) == 1 else shlex.join(shell_args)
+            shell_args = ["su -c " + shlex.quote(script)]
+        command = [ADB] + (["-s", SERIAL] if SERIAL else []) + ["shell", "-n"] + shell_args
+    return command
+
+
+def sh(*args, timeout=60, check=False):
+    command = adb_command(*args)
     result = subprocess.run(
         command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout,
     )
@@ -92,6 +102,8 @@ def pick_device():
 
 
 def ensure_root():
+    global USE_SU
+    USE_SU = False
     def current_id():
         for attempt in range(2):
             try:
@@ -112,6 +124,13 @@ def ensure_root():
 
     if is_root(current_id()):
         return
+    # MuMu can provide root through su while adb root breaks its transport.
+    try:
+        if is_root(sh("shell", "su -c id", timeout=8, check=True)):
+            USE_SU = True
+            return
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        pass
     root_error = ""
     try:
         sh("root", timeout=20, check=True)
@@ -123,6 +142,7 @@ def ensure_root():
     try:
         output = sh("shell", "su -c id", timeout=8, check=True)
         if is_root(output):
+            USE_SU = True
             return
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(
@@ -186,9 +206,7 @@ def ensure_frida_server(port=27042):
             target.write(source.read())
         sh("push", str(raw), remote, timeout=180, check=True)
         sh("shell", "chmod 755 %s" % remote, check=True)
-    command = [ADB] + (["-s", SERIAL] if SERIAL else []) + [
-        "shell", "%s -l 0.0.0.0:%d" % (remote, port),
-    ]
+    command = adb_command("shell", "%s -l 0.0.0.0:%d" % (remote, port))
     FRIDA_PROCESS = subprocess.Popen(
         command, stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

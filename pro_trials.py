@@ -431,13 +431,13 @@ def main(argv=None):
             for d in devs:
                 print("  " + d)
         else:
-            print("No online devices.")
+            print("No responsive ADB devices. Check the warnings above and the emulator's ADB connection.")
         return 0
 
     serial, devices = choose_serial(args.serial)
     if not serial:
         if not devices:
-            print("[ERROR] No online devices. Start the emulator and enable ADB debugging.")
+            print("[ERROR] No responsive ADB devices. Check the warnings above and the emulator's ADB connection.")
         else:
             print("[ERROR] Multiple devices found; pass --serial to select one device:")
             for d in devices:

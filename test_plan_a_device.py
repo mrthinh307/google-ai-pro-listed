@@ -11,6 +11,40 @@ import pro_trials
 
 
 class AdbShellExecutionTests(TestCase):
+    def setUp(self):
+        self.saved_su = device.USE_SU
+        self.saved_adb = device.ADB
+        self.saved_serial = device.SERIAL
+        device.USE_SU = False
+
+    def tearDown(self):
+        device.USE_SU = self.saved_su
+        device.ADB = self.saved_adb
+        device.SERIAL = self.saved_serial
+
+    def test_su_root_does_not_restart_adbd(self):
+        def sh(*args, **kwargs):
+            if args == ("shell", "id"):
+                return "uid=2000(shell)"
+            if args == ("shell", "su -c id"):
+                return "uid=0(root)"
+            raise AssertionError("Unexpected command: %r" % (args,))
+        with patch.object(device, "sh", side_effect=sh):
+            device.ensure_root()
+        self.assertTrue(device.USE_SU)
+
+    def test_su_mode_wraps_shell_and_server_commands_but_not_push(self):
+        import shlex
+        device.ADB = "adb"
+        device.SERIAL = "serial"
+        device.USE_SU = True
+        for script in ("id", "ps -A | grep frida", "/data/local/tmp/frida-server -l 0.0.0.0:27042"):
+            command = device.adb_command("shell", script)
+            self.assertEqual(command[:5], ["adb", "-s", "serial", "shell", "-n"])
+            self.assertEqual(shlex.split(command[5]), ["su", "-c", script])
+        self.assertEqual(device.adb_command("push", "local", "remote"),
+                         ["adb", "-s", "serial", "push", "local", "remote"])
+
     def test_discovers_running_clone_port_from_mumu_metadata(self):
         info = {
             "0": {"is_android_started": False, "adb_port": 16384},
@@ -52,6 +86,8 @@ class AdbShellExecutionTests(TestCase):
             nonlocal ready
             if args == ("root",):
                 return "restarting adbd as root"
+            if args == ("shell", "su -c id"):
+                raise RuntimeError("su unavailable")
             if args == ("wait-for-device",):
                 ready = True
                 return ""

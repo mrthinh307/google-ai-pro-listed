@@ -36,6 +36,7 @@ Availability depends on your account; trial durations are not added together.
 - **Device offline / ADB timeout:** restart the affected MuMu instance; the tool
   detects its actual ADB port, including cloned instances. A timeout does not
   prove that root is disabled. Enable Root if a working shell reports no root access.
+- Root through `su` is supported; the tool uses it before attempting `adb root`.
 - **No offers:** check the account directly in Google One.
 
 ## Development
