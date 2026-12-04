@@ -165,7 +165,8 @@ def ensure_frida_server(port=27042):
         "shell", "%s -l 0.0.0.0:%d" % (remote, port),
     ]
     FRIDA_PROCESS = subprocess.Popen(
-        command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        command, stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     for _ in range(30):
         if ":%d" % port in sh("shell", "ss -ltnp | grep %d" % port):

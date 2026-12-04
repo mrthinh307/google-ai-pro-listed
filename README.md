@@ -23,6 +23,9 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
    checking the price and renewal dates.
 
 Use `scan_trials.bat` to list offers without opening checkout.
+Optional: run `choose_offer.bat` to open just one offer. Enter its number and
+press Enter, or enter `0` to cancel. `start_trials.bat` still opens all offers.
+The equivalent CLI option is `--choose-offer`.
 To use a different device, run `.venv\Scripts\python.exe pro_trials.py --serial SERIAL`.
 Availability depends on your account; trial durations are not added together.
 

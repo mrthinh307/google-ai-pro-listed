@@ -1,0 +1,25 @@
+@echo off
+setlocal
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
+chcp 65001 >nul
+cd /d "%~dp0"
+title Google AI Pro - Choose One Offer
+set "PY=%~dp0.venv\Scripts\python.exe"
+if not exist "%PY%" (
+  echo [ERROR] Run setup.bat first.
+  pause
+  exit /b 1
+)
+"%PY%" -c "import sys, frida; assert sys.version_info[:2] == (3, 13); assert frida.__version__ == '16.5.9'" >nul 2>&1
+if errorlevel 1 (
+  echo [ERROR] Python or Frida is unavailable or incompatible. Run setup.bat.
+  pause
+  exit /b 1
+)
+echo Optional mode: choose one offer from the list after scanning.
+"%PY%" "pro_trials.py" --choose-offer
+set "RESULT=%ERRORLEVEL%"
+echo.
+pause
+exit /b %RESULT%

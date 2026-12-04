@@ -27,7 +27,7 @@ class FakeBridge:
 
 
 class AllOffersTests(unittest.TestCase):
-    def run_main(self, *args, offers=None):
+    def run_main(self, *args, offers=None, answers=None):
         if offers is None:
             offers = [
                 {"product": "long", "id": "year", "token": "long-token",
@@ -41,7 +41,7 @@ class AllOffersTests(unittest.TestCase):
              patch.object(pro_trials, "choose_serial", return_value=("serial", ["serial"])), \
              patch.object(pro_trials, "load_bridge",
                           return_value=types.SimpleNamespace(FridaBridge=lambda: bridge)), \
-             patch("builtins.input", side_effect=AssertionError("Unexpected offer prompt")), \
+             patch("builtins.input", side_effect=answers if answers is not None else AssertionError("Unexpected offer prompt")), \
              contextlib.redirect_stdout(output):
             result = pro_trials.main(["--serial", "serial", *args])
         return result, bridge.messages, output.getvalue()
@@ -63,8 +63,37 @@ class AllOffersTests(unittest.TestCase):
     def test_explicit_all_offers_matches_default(self):
         self.assertEqual(self.run_main("--all-offers")[:2], self.run_main()[:2])
 
+    def test_optional_mode_only_launches_selected_offer(self):
+        result, messages, output = self.run_main("--choose-offer", answers=["2"])
+        self.assertEqual(result, 0)
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["items"], [
+            {"product": "long", "offerToken": "long-token", "keep": False},
+        ])
+        self.assertEqual(messages[0]["expectedProducts"], ["long"])
+        self.assertIn("only the selected offer", output)
+
+    def test_invalid_selection_retries_before_launch(self):
+        result, messages, _ = self.run_main("--choose-offer", answers=["A", "-1", "3", "", "1"])
+        self.assertEqual(result, 0)
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["expectedProducts"], ["short"])
+
+    def test_cancellation_and_eof_never_launch(self):
+        for answer in ("0", EOFError(), KeyboardInterrupt()):
+            with self.subTest(answer=answer):
+                result, messages, _ = self.run_main("--choose-offer", answers=[answer])
+                self.assertEqual((result, messages), (0, []))
+
+    def test_selection_supports_more_than_nine_offers(self):
+        offers = [{"product": str(i), "id": str(i), "token": str(i),
+                   "phases": [{"micros": "0", "period": "P1M"}]} for i in range(12)]
+        result, messages, _ = self.run_main("--choose-offer", offers=offers, answers=["12"])
+        self.assertEqual(result, 0)
+        self.assertEqual(messages[0]["expectedProducts"], ["11"])
+
     def test_scan_never_launches_even_with_all_offers_flag(self):
-        for flags in (("--scan",), ("--scan", "--all-offers")):
+        for flags in (("--scan",), ("--scan", "--all-offers"), ("--scan", "--choose-offer")):
             with self.subTest(flags=flags):
                 result, messages, _ = self.run_main(*flags)
                 self.assertEqual(result, 0)

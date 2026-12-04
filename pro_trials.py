@@ -319,7 +319,22 @@ def build_all_trial_launch_message(trials):
     }
 
 
-def launch_all_trials(bridge, trials):
+def select_offer(trials):
+    while True:
+        try:
+            raw = input("Offer number [1-%d, 0=cancel] (press Enter): " % len(trials)).strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nCancelled.")
+            return None
+        if raw == "0":
+            print("Cancelled.")
+            return None
+        if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= len(trials):
+            return trials[int(raw) - 1]
+        print("[ERROR] Enter a number from 1 to %d, or 0 to cancel." % len(trials))
+
+
+def launch_trials(bridge, trials):
     if not trials:
         print("[ERROR] No trial offers are available to launch.")
         return False
@@ -328,10 +343,10 @@ def launch_all_trials(bridge, trials):
     try:
         bridge.launch(msg)
     except Exception as exc:
-        print("      [ERROR] Could not open the all-offers checkout: %s" % exc)
+        print("      [ERROR] Could not open checkout: %s" % exc)
         print("              Common causes: network failure, a previous transaction is still processing, or a Play cache error.")
         return False
-    print("      [OK] Checkout opened with all discovered offers.")
+    print("      [OK] Checkout opened with %d offer(s)." % len(trials))
     return True
 
 
@@ -347,8 +362,11 @@ def main(argv=None):
     ap.add_argument("--scan", action="store_true", help="scan only; do not open checkout")
     ap.add_argument("--list-devices", action="store_true", help="list online devices")
     ap.add_argument("--skus", default=None, help="custom comma-separated SKU list")
-    ap.add_argument("--all-offers", action="store_true",
-                    help="open all discovered offers (the default)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--all-offers", action="store_true",
+                      help="open all discovered offers (the default)")
+    mode.add_argument("--choose-offer", action="store_true",
+                      help="optionally choose one offer from the scanned list")
     args = ap.parse_args(argv)
 
     if args.list_devices:
@@ -390,13 +408,19 @@ def main(argv=None):
                 return 0
             if not trials:
                 return 1
-            ok = launch_all_trials(bridge, trials)
+            if args.choose_offer:
+                selected = select_offer(trials)
+                if selected is None:
+                    return 0
+                trials = [selected]
+            ok = launch_trials(bridge, trials)
             if ok:
+                scope = "only the selected offer" if args.choose_offer else "all discovered offers"
                 print("""
 ---------------------------------------------------------------
                 Check the checkout screen on the emulator:
 
-                  - The checkout should contain all discovered offers
+                  - The checkout should contain %s
                   - Today's charge must be US$0.00
 
                 If the information is correct:
@@ -406,7 +430,7 @@ def main(argv=None):
                   4. Wait for processing to finish; do not disconnect the network
 
                 [WARN] If the network drops during processing, the order may be cancelled and need to be retried.
----------------------------------------------------------------""")
+---------------------------------------------------------------""" % scope)
             return 0 if ok else 1
     except Exception as exc:
         print("\n[ERROR] Program failed: %s" % exc)
