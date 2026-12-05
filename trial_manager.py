@@ -323,8 +323,8 @@ class TrialManager:
         self.check_buttons = []
         row = 0
         sections = (
-            ("Current project offers", [i for i, offer in enumerate(offers) if offer.get("source") != "ai_2028_only"]),
             ("AI-2028-only offers", [i for i, offer in enumerate(offers) if offer.get("source") == "ai_2028_only"]),
+            ("Current project offers", [i for i, offer in enumerate(offers) if offer.get("source") != "ai_2028_only"]),
         )
         for section, indices in sections:
             if not indices and section != "AI-2028-only offers":
@@ -335,8 +335,8 @@ class TrialManager:
             row += 1
             if not indices:
                 ttk.Label(self.rows,
-                          text="No AI-2028-only free trial offers found for this account. "
-                               "Only offers with a free first phase are listed; percentage discounts are excluded.",
+                          text="No eligible AI-2028-only free trials for this account. "
+                               "Only $0 first-phase offers are included.",
                           style="CardMuted.TLabel", anchor="w", justify="left", wraplength=720).grid(
                     row=row, column=0, columnspan=4, sticky="ew", padx=12, pady=(6, 12))
                 row += 1
