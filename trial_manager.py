@@ -81,6 +81,8 @@ class TrialManager:
         self.logs = []
         self.log_window = None
         self.device = tk.StringVar()
+        self.auto_lock_selection = tk.BooleanVar(value=False)
+        self.selection_note = tk.StringVar()
         self.count = tk.StringVar(value="0 offers / 0 selected")
         self.status = tk.StringVar(value="Find a device, then scan its available offers.")
         root.title("Pro Trial Manager")
@@ -114,6 +116,9 @@ class TrialManager:
                   foreground=[("disabled", "#66758c"), ("!disabled", "white")])
         style.configure("TCombobox", padding=7)
         style.configure("Offer.TCheckbutton", background="white", padding=8, indicatorsize=17)
+        style.configure("AutoLock.Toolbutton", padding=(12, 6), background="#e8edf6", foreground=self.INK)
+        style.map("AutoLock.Toolbutton", background=[("selected", self.ACCENT), ("active", "#dbe4f4")],
+                  foreground=[("selected", "white"), ("!selected", self.INK)])
         style.configure("Row.TSeparator", background="#e2e7f0")
         style.configure("Horizontal.TProgressbar", troughcolor=self.BG, background=self.ACCENT, borderwidth=0)
         style.configure("Header.TLabel", background="#eaf0f8", foreground=self.INK, padding=(12, 8),
@@ -156,6 +161,11 @@ class TrialManager:
         self.all_button.pack(side="left", padx=(0, 8))
         self.none_button = ttk.Button(actions, text="Clear selection", command=lambda: self.select_all(False))
         self.none_button.pack(side="left")
+        self.auto_lock_toggle = ttk.Checkbutton(
+            actions, variable=self.auto_lock_selection, style="AutoLock.Toolbutton",
+            command=self.update_controls, takefocus=True,
+        )
+        self.auto_lock_toggle.pack(side="right")
 
         table = ttk.Frame(offer_card, style="Card.TFrame")
         table.grid(row=2, column=0, sticky="nsew")
@@ -180,7 +190,7 @@ class TrialManager:
         self.empty = ttk.Label(self.canvas, text="No offers loaded\n\nSelect a device and click Scan offers.",
                                style="CardMuted.TLabel", justify="center", anchor="center")
         self.empty.place(relx=0.5, rely=0.5, anchor="center")
-        ttk.Label(offer_card, text="All offers start selected. Uncheck any you do not want. Trial periods are not added together.",
+        ttk.Label(offer_card, textvariable=self.selection_note,
                   style="CardMuted.TLabel", wraplength=760).grid(row=3, column=0, sticky="w", pady=(12, 0))
 
         footer = ttk.Frame(shell)
@@ -220,20 +230,35 @@ class TrialManager:
     def selected_indices(self):
         return [index for index, value in enumerate(self.check_vars) if value.get()]
 
+    def selection_locked(self):
+        return (self.closing or (self.busy and not self.checkout_in_flight)
+                or (self.auto_lock_selection.get() and (self.checkout_in_flight or self.pending)))
+
     def update_controls(self):
         locked = self.busy or self.pending or self.closing
+        selection_locked = self.selection_locked()
         for button, enabled in (
             (self.refresh_button, not locked and not self.active),
             (self.scan_button, not locked and bool(self.device.get())),
             (self.checkout_button, not locked and bool(self.selected_indices())),
             (self.finish_button, self.active and not self.busy and not self.closing),
-            (self.all_button, not locked and bool(self.offers)),
-            (self.none_button, not locked and bool(self.offers)),
+            (self.all_button, not selection_locked and bool(self.offers)),
+            (self.none_button, not selection_locked and bool(self.offers)),
         ):
             button.configure(state="normal" if enabled else "disabled")
         self.device_combo.configure(state="disabled" if locked or self.active else "readonly")
         for button in self.check_buttons:
-            button.configure(state="disabled" if locked else "normal")
+            button.configure(state="disabled" if selection_locked else "normal")
+        self.auto_lock_toggle.configure(
+            text="Auto-lock selection: " + ("ON" if self.auto_lock_selection.get() else "OFF"),
+            state="disabled" if self.closing else "normal",
+        )
+        if self.pending or self.checkout_in_flight:
+            note = ("Selection locked. Turn Auto-lock OFF to edit the table." if self.auto_lock_selection.get()
+                    else "Selection is editable. Changes do not update the checkout already sent to Google Play.")
+        else:
+            note = "All offers start selected. Uncheck any you do not want. Trial periods are not added together."
+        self.selection_note.set(note)
         self.count.set("%d offers / %d selected" % (len(self.offers), len(self.selected_indices())))
         self.device_combo.bind("<<ComboboxSelected>>", lambda _event: self.update_controls())
 
@@ -245,13 +270,13 @@ class TrialManager:
         if self.busy or self.closing:
             return
         self.busy = True
+        if command == "checkout":
+            self.checkout_in_flight = True
         self.set_status(status)
         self.progress.start(12)
         self.progress.grid()
         self.update_controls()
         self.worker.submit(command, argument)
-        if command == "checkout":
-            self.checkout_in_flight = True
 
     def refresh_devices(self):
         self.submit("devices", None, "Finding responsive online devices...")
@@ -272,7 +297,7 @@ class TrialManager:
         self.submit("finish", None, "Ending the device session...")
 
     def select_all(self, selected):
-        if self.busy or self.pending:
+        if self.selection_locked():
             return
         for value in self.check_vars:
             value.set(selected)

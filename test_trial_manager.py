@@ -186,6 +186,68 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(self.app.checkout_button.instate(["disabled"]))
         self.assertIn("No responsive devices", self.app.status.get())
 
+    def test_selection_stays_editable_by_default_after_checkout(self):
+        self.app.device.set("test-device")
+        self.app.scan()
+        self.settle()
+        self.assertFalse(self.app.auto_lock_selection.get())
+        self.app.checkout()
+        self.settle()
+        self.app.check_buttons[1].invoke()
+        self.assertEqual(self.app.selected_indices(), [0, 2])
+        self.app.none_button.invoke()
+        self.assertEqual(self.app.selected_indices(), [])
+        self.app.all_button.invoke()
+        self.assertEqual(self.app.selected_indices(), [0, 1, 2])
+        self.assertEqual(len(self.bridge.messages), 1)
+        self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "medium", "long"])
+        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
+
+    def test_auto_lock_toggle_unlocks_without_resetting_selection(self):
+        self.app.device.set("test-device")
+        self.app.scan()
+        self.settle()
+        self.app.check_buttons[1].invoke()
+        self.app.auto_lock_toggle.invoke()
+        self.assertTrue(self.app.auto_lock_selection.get())
+        self.app.checkout()
+        self.settle()
+        self.assertTrue(self.app.all_button.instate(["disabled"]))
+        self.assertTrue(self.app.none_button.instate(["disabled"]))
+        self.assertTrue(all(button.instate(["disabled"]) for button in self.app.check_buttons))
+        self.app.auto_lock_toggle.invoke()
+        self.assertEqual(self.app.selected_indices(), [0, 2])
+        self.assertTrue(all(button.instate(["!disabled"]) for button in self.app.check_buttons))
+        self.app.check_buttons[2].invoke()
+        self.assertEqual(self.app.selected_indices(), [0])
+        self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "long"])
+
+    def test_inflight_edits_do_not_change_submitted_selection(self):
+        self.app.device.set("test-device")
+        self.app.scan()
+        self.settle()
+        entered, release = threading.Event(), threading.Event()
+        original_launch = self.bridge.launch
+        def launch(message):
+            entered.set()
+            if not release.wait(2):
+                raise RuntimeError("test release timeout")
+            return original_launch(message)
+        with patch.object(self.bridge, "launch", side_effect=launch):
+            self.app.checkout()
+            try:
+                self.assertTrue(entered.wait(2))
+                self.app.none_button.invoke()
+                self.assertEqual(self.app.selected_indices(), [])
+                self.app.auto_lock_toggle.invoke()
+                self.assertTrue(self.app.all_button.instate(["disabled"]))
+                self.app.auto_lock_toggle.invoke()
+                self.assertTrue(self.app.all_button.instate(["!disabled"]))
+            finally:
+                release.set()
+            self.settle()
+        self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "medium", "long"])
+
     def test_checkout_error_stays_visible_and_blocks_repeat_launch(self):
         self.app.device.set("test-device")
         self.app.scan()

@@ -14,5 +14,8 @@ One background worker owns the device session. Scanning never opens checkout.
 The displayed snapshot stays attached to the selected device until finish or close.
 Registration sends only the checked rows and never presses Subscribe. Checkout
 blocks additional launches and device changes until the user finishes the session.
+Selection stays editable by default. The Auto-lock selection toggle optionally
+locks checkboxes and bulk selection during checkout; turning it off unlocks them
+without changing their values. Editing the table never modifies a sent checkout.
 Loading, empty, no-device, rejected-checkout, and connection-error states remain
 visible in the window; details are available in the session log.

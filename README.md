@@ -23,6 +23,10 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 5. Confirm **Subscribe** yourself in Google Play after reviewing prices and renewal dates.
 6. Click **Finish session** after completing or cancelling checkout. You can scan again.
 
+**Auto-lock selection** is OFF by default, so checkboxes remain editable after
+opening checkout. Turn it ON to lock them during checkout; turn it OFF to unlock.
+Edits do not change an already-open checkout. Finish that session before starting another.
+
 Keep the same Google account during a session. If you switch accounts in the
 emulator, finish the session and scan again. Only one tool session can run at a time.
 
