@@ -235,18 +235,20 @@ class TrialManager:
                 or (self.auto_lock_selection.get() and (self.checkout_in_flight or self.pending)))
 
     def update_controls(self):
-        locked = self.busy or self.pending or self.closing
+        busy = self.busy or self.closing
         selection_locked = self.selection_locked()
+        auto_locked = self.auto_lock_selection.get() and self.pending
         for button, enabled in (
-            (self.refresh_button, not locked and not self.active),
-            (self.scan_button, not locked and bool(self.device.get())),
-            (self.checkout_button, not locked and bool(self.selected_indices())),
+            (self.refresh_button, not busy and not auto_locked),
+            (self.scan_button, not busy and bool(self.device.get()) and not auto_locked),
+            (self.checkout_button, not busy and bool(self.selected_indices())
+             and not (self.pending and self.auto_lock_selection.get())),
             (self.finish_button, self.active and not self.busy and not self.closing),
             (self.all_button, not selection_locked and bool(self.offers)),
             (self.none_button, not selection_locked and bool(self.offers)),
         ):
             button.configure(state="normal" if enabled else "disabled")
-        self.device_combo.configure(state="disabled" if locked or self.active else "readonly")
+        self.device_combo.configure(state="disabled" if busy or self.active else "readonly")
         for button in self.check_buttons:
             button.configure(state="disabled" if selection_locked else "normal")
         self.auto_lock_toggle.configure(
@@ -287,7 +289,11 @@ class TrialManager:
 
     def checkout(self):
         selected = self.selected_indices()
-        if not selected or self.pending:
+        if self.pending:
+            self.set_status("A checkout is already open. Finish that session before starting another.", True)
+            return
+        if not selected:
+            self.set_status("Select at least one offer before starting registration.", True)
             return
         self.submit("checkout", selected, "Opening checkout for %d selected offer(s)..." % len(selected))
 
