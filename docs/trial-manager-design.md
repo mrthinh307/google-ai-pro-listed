@@ -6,7 +6,8 @@ All text remains English. This is an operational tool used beside an emulator;
 light neutral surfaces and native Segoe UI typography support quick reading.
 The offer table separates offers found by this project from offers found only in
 the AI-2028 catalog. The latter appears only when the current signed-in account
-returns the candidate as an eligible free trial.
+returns the candidate with a first pricing phase of exactly zero. Percentage-discount
+offers are excluded. Keep the AI-2028-only section visible with a clear empty state.
 
 The palette uses a light blue-gray background, white content areas, dark navy text,
 and blue for the primary action. Status messages use text as well as color.

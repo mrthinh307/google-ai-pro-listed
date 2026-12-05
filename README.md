@@ -25,9 +25,10 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 
 The offer table has separate **Current project offers** and **AI-2028-only offers**
 sections. The second section compares the AI-2028 SKU catalog with this project's
-catalog, then shows only free trial offers actually returned for the signed-in account.
-AI-2028-only candidates are kept in `ai_2028_only_skus.json`; paid offers and unavailable
-offers do not appear in that section.
+catalog, then shows only offers actually returned for the signed-in account whose
+first phase costs exactly $0. Percentage discounts such as 75%, 80%, 85%, and 90%
+are excluded. The AI-2028-only section remains visible when no matching trial is available.
+Its candidate SKUs are kept in `ai_2028_only_skus.json`.
 
 **Auto-lock selection** is OFF by default, so checkboxes remain editable after
 opening checkout. Turn it ON to lock them during checkout; turn it OFF to unlock.
