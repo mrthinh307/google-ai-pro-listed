@@ -35,6 +35,13 @@ while operations run. Actions execute in click order. If checkout is already ope
 another registration click reports that state; finish the session before opening another.
 Table edits do not change a checkout already sent to Google Play.
 
+For manual registration on the web, click **Google One queue** and drag the checked
+offers into order. Paste a Google One invitation URL with **Set invitation link**,
+then click **Open invitation** to review and confirm it yourself in your browser.
+The queue highlights the next row after opening a link. Use **Open Google One** to
+check your account when you have no invitation link. The order and links stay in
+the Manager after **Finish session** and are cleared when you close the Manager.
+
 Keep the same Google account during a session. If you switch accounts in the
 emulator, finish the session and scan again. Only one tool session can run at a time.
 

@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import pro_trials
+from google_one_queue import GoogleOneQueue
 from trial_session import OfferSession
 
 
@@ -71,6 +72,7 @@ class TrialManager:
     def __init__(self, root, session=None, discovery=pro_trials.list_devices, auto_refresh=True):
         self.root = root
         self.worker = SessionWorker(session or OfferSession(), discovery)
+        self.google_one_queue = GoogleOneQueue(root)
         self.busy = False
         self.pending_operations = 0
         self.closing = False
@@ -161,6 +163,7 @@ class TrialManager:
         self.all_button.pack(side="left", padx=(0, 8))
         self.none_button = ttk.Button(actions, text="Clear selection", command=lambda: self.select_all(False))
         self.none_button.pack(side="left")
+        ttk.Button(actions, text="Google One queue", command=self.google_one_queue.show).pack(side="right")
 
         table = ttk.Frame(offer_card, style="Card.TFrame")
         table.grid(row=2, column=0, sticky="nsew")
@@ -232,11 +235,16 @@ class TrialManager:
         else:
             note = "All offers start selected. Uncheck any you do not want. Trial periods are not added together."
         self.selection_note.set(note)
+        selected = self.selected_indices()
         current_count = sum(offer.get("source") != "ai_2028_only" for offer in self.offers)
         extra_count = len(self.offers) - current_count
         self.count.set("%d offers / %d selected  ·  %d AI-2028-only" % (
-            len(self.offers), len(self.selected_indices()), extra_count,
+            len(self.offers), len(selected), extra_count,
         ))
+        self.google_one_queue.refresh({
+            (self.offers[i]["product"], self.offers[i]["offerId"]): pro_trials.months_label(self.offers[i]["months"])
+            for i in selected
+        })
         self.device_combo.bind("<<ComboboxSelected>>", lambda _event: self.update_controls())
 
     def set_status(self, text, error=False):
