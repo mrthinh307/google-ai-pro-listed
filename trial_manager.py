@@ -48,7 +48,9 @@ class SessionWorker:
                         result = self.session.scan(argument)
                     elif command == "checkout":
                         result = self.session.open_checkout(argument)
-                    elif command in ("finish", "close"):
+                    elif command == "finish":
+                        result = self.session.finish()
+                    elif command == "close":
                         result = self.session.close()
                     else:
                         raise ValueError("Unknown session action")
@@ -249,7 +251,7 @@ class TrialManager:
             (self.none_button, not selection_locked and bool(self.offers)),
         ):
             button.configure(state="normal" if enabled else "disabled")
-        self.device_combo.configure(state="disabled" if busy or self.active else "readonly")
+        self.device_combo.configure(state="disabled" if busy or self.offers else "readonly")
         for button in self.check_buttons:
             button.configure(state="disabled" if selection_locked else "normal")
         self.auto_lock_toggle.configure(
@@ -314,7 +316,7 @@ class TrialManager:
             value.set(selected)
         self.update_controls()
 
-    def render_offers(self, offers):
+    def render_offers(self, offers, selected_keys=None):
         for child in self.rows.winfo_children():
             child.destroy()
         self.offers = offers
@@ -342,7 +344,8 @@ class TrialManager:
                 row += 1
             for index in indices:
                 offer = offers[index]
-                selected = tk.BooleanVar(value=True)
+                identity = (offer["product"], offer["offerId"])
+                selected = tk.BooleanVar(value=selected_keys is None or identity in selected_keys)
                 self.check_vars.append(selected)
                 self.check_offer_indices.append(index)
                 button = ttk.Checkbutton(self.rows, text=str(index + 1), variable=selected,
@@ -407,8 +410,7 @@ class TrialManager:
                 self.set_status("Checkout opened for %d offer(s). Confirm manually in Google Play, then click Finish session." % result)
             elif event == "finish":
                 self.active = self.pending = False
-                self.render_offers([])
-                self.set_status("Session ended. You can scan again or select another device.")
+                self.set_status("Session ended. Saved offers and selection kept. Start registration reconnects and checks eligibility.")
             elif event == "error":
                 command, message, pending = result
                 self.pending = pending
@@ -416,7 +418,14 @@ class TrialManager:
                     self.active = False
                 if command == "checkout":
                     self.checkout_in_flight = False
-                    message += " Check Google Play, then finish the session before retrying."
+                    refreshed = self.worker.session.offers
+                    if refreshed and refreshed is not self.offers:
+                        selected_keys = {
+                            (self.offers[index]["product"], self.offers[index]["offerId"])
+                            for index in self.selected_indices()
+                        }
+                        self.render_offers(refreshed, selected_keys)
+                    message += " The saved list was refreshed; review your selection and try again."
                 display = message if len(message) <= 300 else message[:260] + "... See View log for details."
                 self.set_status(display or "Operation failed. See the log for details.", True)
                 self.logs.append(message)

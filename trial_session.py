@@ -44,12 +44,20 @@ class OfferSession:
         if not serial:
             raise ValueError("Select an online device first.")
         self.close()
+        self.serial = serial
+        self.offers = []
+        self.current_offers = []
+        self.ai_2028_only_offers = []
+        return self.refresh_offers()
+
+    def refresh_offers(self):
+        if not self.serial:
+            raise RuntimeError("Select a device before refreshing offers.")
         self.lease = SessionLease()
         try:
             self.lease.__enter__()
-            bridge = self.bridge_factory(serial)
+            bridge = self.bridge_factory(self.serial)
             self.bridge = bridge
-            self.serial = serial
             bridge.__enter__()
             current_skus = set(pro_trials.CANDIDATE_SKUS)
             offers = pro_trials.scan_trials(bridge, candidate_skus())
@@ -62,26 +70,40 @@ class OfferSession:
             self.ai_2028_only_offers = [offer for offer in offers if offer["source"] == "ai_2028_only"]
             return [dict(offer) for offer in offers]
         except BaseException:
-            self.close()
+            self._release_bridge()
             raise
 
     def open_checkout(self, indices):
-        if self.bridge is None:
-            raise RuntimeError("Scan offers before opening checkout.")
         if self.checkout_pending:
             raise RuntimeError("Checkout is already open. Finish the session before continuing.")
         if not indices:
             raise ValueError("Select at least one offer.")
         if any(type(index) is not int or not 0 <= index < len(self.offers) for index in indices):
             raise ValueError("The selection is invalid. Scan offers again.")
-        selected = [self.offers[index] for index in sorted(set(indices))]
-        current = pro_trials.scan_trials(self.bridge, candidate_skus())
-        if current is None:
-            raise RuntimeError("Could not recheck the selected offers. Finish the session and scan again.")
-        fields = ("product", "offerId", "token", "period", "months")
-        fingerprints = {tuple(offer.get(key) for key in fields) for offer in current}
-        if any(tuple(offer.get(key) for key in fields) not in fingerprints for offer in selected):
-            raise RuntimeError("The selected offers changed. Finish the session and scan again.")
+        selected_snapshot = [self.offers[index] for index in sorted(set(indices))]
+        if self.bridge is None:
+            if not self.serial or not self.offers:
+                raise RuntimeError("Scan offers before opening checkout.")
+            current = self.refresh_offers()
+        else:
+            current = pro_trials.scan_trials(self.bridge, candidate_skus())
+            if current is None:
+                raise RuntimeError("Could not recheck the selected offers. Finish the session and try again.")
+        current_skus = set(pro_trials.CANDIDATE_SKUS)
+        for offer in current:
+            offer["source"] = "current" if offer["product"] in current_skus else "ai_2028_only"
+        available = {(offer["product"], offer["offerId"]): offer for offer in current}
+        refreshed_selection = [available.get((offer["product"], offer["offerId"])) for offer in selected_snapshot]
+        if any(offer is None for offer in refreshed_selection):
+            self.offers = current
+            self.current_offers = [offer for offer in current if offer["source"] == "current"]
+            self.ai_2028_only_offers = [offer for offer in current if offer["source"] == "ai_2028_only"]
+            raise RuntimeError("The selected offers changed. Review the refreshed table and start registration again.")
+        selected = refreshed_selection
+        # Keep the manager's cached rows and tokens in sync with the silent preflight.
+        self.offers = current
+        self.current_offers = [offer for offer in current if offer["source"] == "current"]
+        self.ai_2028_only_offers = [offer for offer in current if offer["source"] == "ai_2028_only"]
         # An interrupted response may still have opened checkout. Do not retry blindly.
         self.checkout_pending = True
         response = self.bridge.launch(pro_trials.build_all_trial_launch_message(selected))
@@ -90,13 +112,14 @@ class OfferSession:
             raise RuntimeError("Google Play did not confirm checkout opened: %s" % message)
         return len(selected)
 
-    def close(self):
-        bridge, self.bridge = self.bridge, None
-        self.serial = None
-        self.offers = []
-        self.current_offers = []
-        self.ai_2028_only_offers = []
+    def finish(self):
+        """Release the device connection but preserve scanned offers for the next action."""
+        # The manager asks the user before calling finish while checkout is pending.
         self.checkout_pending = False
+        self._release_bridge()
+
+    def _release_bridge(self):
+        bridge, self.bridge = self.bridge, None
         try:
             if bridge is not None:
                 bridge.__exit__(None, None, None)
@@ -104,3 +127,11 @@ class OfferSession:
             if self.lease is not None:
                 self.lease.__exit__(None, None, None)
                 self.lease = None
+
+    def close(self):
+        self._release_bridge()
+        self.serial = None
+        self.offers = []
+        self.current_offers = []
+        self.ai_2028_only_offers = []
+        self.checkout_pending = False
