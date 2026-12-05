@@ -1,26 +1,7 @@
 """One device and one live offer snapshot per desktop session."""
 
-import json
-from pathlib import Path
-
 import pro_trials
 from session_lock import SessionLease
-
-AI_2028_SKU_PATH = Path(__file__).with_name("ai_2028_only_skus.json")
-
-
-def load_ai_2028_only_skus(path=AI_2028_SKU_PATH):
-    skus = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(skus, list) or any(not isinstance(sku, str) or not sku for sku in skus):
-        raise ValueError("AI-2028-only SKU catalog must contain a JSON list of non-empty strings.")
-    current = set(pro_trials.CANDIDATE_SKUS)
-    if len(skus) != len(set(skus)) or current.intersection(skus):
-        raise ValueError("AI-2028-only SKU catalog contains duplicates or SKUs already in the current catalog.")
-    return skus
-
-
-def candidate_skus():
-    return list(pro_trials.CANDIDATE_SKUS) + load_ai_2028_only_skus()
 
 
 def connect_bridge(serial):
@@ -33,8 +14,6 @@ class OfferSession:
         self.bridge = None
         self.serial = None
         self.offers = []
-        self.current_offers = []
-        self.ai_2028_only_offers = []
         self.checkout_pending = False
         self.lease = None
 
@@ -46,8 +25,6 @@ class OfferSession:
         self.close()
         self.serial = serial
         self.offers = []
-        self.current_offers = []
-        self.ai_2028_only_offers = []
         return self.refresh_offers()
 
     def refresh_offers(self):
@@ -59,15 +36,10 @@ class OfferSession:
             bridge = self.bridge_factory(self.serial)
             self.bridge = bridge
             bridge.__enter__()
-            current_skus = set(pro_trials.CANDIDATE_SKUS)
-            offers = pro_trials.scan_trials(bridge, candidate_skus())
+            offers = pro_trials.scan_trials(bridge, pro_trials.CANDIDATE_SKUS)
             if offers is None:
                 raise RuntimeError("Offer scan failed. Check the log, then scan again.")
-            for offer in offers:
-                offer["source"] = "current" if offer["product"] in current_skus else "ai_2028_only"
             self.offers = offers
-            self.current_offers = [offer for offer in offers if offer["source"] == "current"]
-            self.ai_2028_only_offers = [offer for offer in offers if offer["source"] == "ai_2028_only"]
             return [dict(offer) for offer in offers]
         except BaseException:
             self._release_bridge()
@@ -76,34 +48,27 @@ class OfferSession:
     def open_checkout(self, indices):
         if self.checkout_pending:
             raise RuntimeError("Checkout is already open. Finish the session before continuing.")
+        if not self.serial or not self.offers:
+            raise RuntimeError("Scan offers before opening checkout.")
         if not indices:
             raise ValueError("Select at least one offer.")
         if any(type(index) is not int or not 0 <= index < len(self.offers) for index in indices):
             raise ValueError("The selection is invalid. Scan offers again.")
-        selected_snapshot = [self.offers[index] for index in sorted(set(indices))]
+        selected_snapshot = [self.offers[index] for index in dict.fromkeys(indices)]
         if self.bridge is None:
-            if not self.serial or not self.offers:
-                raise RuntimeError("Scan offers before opening checkout.")
             current = self.refresh_offers()
         else:
-            current = pro_trials.scan_trials(self.bridge, candidate_skus())
+            current = pro_trials.scan_trials(self.bridge, pro_trials.CANDIDATE_SKUS)
             if current is None:
                 raise RuntimeError("Could not recheck the selected offers. Finish the session and try again.")
-        current_skus = set(pro_trials.CANDIDATE_SKUS)
-        for offer in current:
-            offer["source"] = "current" if offer["product"] in current_skus else "ai_2028_only"
         available = {(offer["product"], offer["offerId"]): offer for offer in current}
         refreshed_selection = [available.get((offer["product"], offer["offerId"])) for offer in selected_snapshot]
         if any(offer is None for offer in refreshed_selection):
             self.offers = current
-            self.current_offers = [offer for offer in current if offer["source"] == "current"]
-            self.ai_2028_only_offers = [offer for offer in current if offer["source"] == "ai_2028_only"]
             raise RuntimeError("The selected offers changed. Review the refreshed table and start registration again.")
         selected = refreshed_selection
         # Keep the manager's cached rows and tokens in sync with the silent preflight.
         self.offers = current
-        self.current_offers = [offer for offer in current if offer["source"] == "current"]
-        self.ai_2028_only_offers = [offer for offer in current if offer["source"] == "ai_2028_only"]
         # An interrupted response may still have opened checkout. Do not retry blindly.
         self.checkout_pending = True
         response = self.bridge.launch(pro_trials.build_all_trial_launch_message(selected))
@@ -141,6 +106,4 @@ class OfferSession:
         self._release_bridge()
         self.serial = None
         self.offers = []
-        self.current_offers = []
-        self.ai_2028_only_offers = []
         self.checkout_pending = False

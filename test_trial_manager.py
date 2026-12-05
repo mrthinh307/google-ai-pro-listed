@@ -45,6 +45,20 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.bridge.messages, [])
         self.assertFalse(self.bridge.closed)
 
+    def test_candidate_catalog_queries_helium(self):
+        queried = []
+        self.bridge.offers = [offer("g1.play.helium", 1)]
+        original_query = self.bridge.query
+        def record_query(products):
+            queried.extend(products)
+            return [row for row in original_query(products) if row["product"] in products]
+        with patch.object(self.bridge, "query", side_effect=record_query):
+            offers = self.session.scan("device")
+        self.assertIn("g1.play.helium", queried)
+        self.assertNotIn("g1.ai.pro.1month_eft", queried)
+        self.assertEqual(len(offers), 1)
+        self.assertEqual(offers[0]["product"], "g1.play.helium")
+
     def test_only_checked_offer_tokens_are_sent_once(self):
         self.session.scan("device")
         self.assertEqual(self.session.open_checkout([0, 2]), 2)
@@ -58,6 +72,24 @@ class SessionTests(unittest.TestCase):
             self.session.scan("other-device")
         self.assertEqual(len(self.bridge.messages), 1)
         self.assertFalse(self.bridge.closed)
+
+    def test_open_checkout_preserves_custom_offer_order(self):
+        self.session.scan("device")
+        self.assertEqual(
+            self.session.open_checkout_keys([
+                ("long", "trial-long"),
+                ("short", "trial-short"),
+                ("long", "trial-long"),
+                ("medium", "trial-medium"),
+            ]),
+            3,
+        )
+        self.assertEqual(self.bridge.messages[0]["items"], [
+            {"product": "long", "offerToken": "token-long", "keep": False},
+            {"product": "short", "offerToken": "token-short", "keep": False},
+            {"product": "medium", "offerToken": "token-medium", "keep": False},
+        ])
+        self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["long", "short", "medium"])
 
     def test_empty_and_invalid_selections_cannot_launch(self):
         self.session.scan("device")
@@ -106,7 +138,7 @@ class SessionTests(unittest.TestCase):
 
     def test_changed_offer_is_rejected_before_launch(self):
         self.session.scan("device")
-        self.bridge.offers[0]["token"] = "replacement-token"
+        self.bridge.offers[0]["id"] = "replacement-offer"
         with self.assertRaisesRegex(RuntimeError, "offers changed"):
             self.session.open_checkout([0])
         self.assertEqual(self.bridge.messages, [])
@@ -160,37 +192,38 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.app.selected_indices(), [0, 1, 2])
         self.assertEqual(self.bridge.messages, [])
         self.app.none_button.invoke()
-        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
+        self.app.checkout_button.invoke()
+        self.assertIn("Select at least one offer", self.app.status.get())
+        self.assertEqual(self.bridge.messages, [])
         self.app.all_button.invoke()
         self.app.check_buttons[1].invoke()
         self.assertEqual(self.app.selected_indices(), [0, 2])
         self.app.checkout_button.invoke()
-        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
         self.settle()
         self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "long"])
         self.assertTrue(self.app.pending)
         self.assertFalse(self.bridge.closed)
-        self.assertTrue(self.app.device_combo.instate(["disabled"]))
         with patch("trial_manager.messagebox.askyesno", return_value=True):
             self.app.finish_button.invoke()
         self.settle()
         self.assertTrue(self.bridge.closed)
-        self.assertEqual(self.app.offers, [])
-        self.assertTrue(self.app.scan_button.instate(["!disabled"]))
+        self.assertEqual(len(self.app.offers), 3)
+        self.assertEqual(self.app.selected_indices(), [0, 2])
 
-    def test_no_device_disables_scan_and_registration(self):
+    def test_no_device_blocks_scan_and_registration_with_status(self):
         self.app.worker.discovery = lambda: []
         self.app.refresh_devices()
         self.settle()
-        self.assertTrue(self.app.scan_button.instate(["disabled"]))
-        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
         self.assertIn("No responsive devices", self.app.status.get())
+        self.app.scan_button.invoke()
+        self.assertIn("No device selected", self.app.status.get())
+        self.app.checkout_button.invoke()
+        self.assertIn("Select at least one offer", self.app.status.get())
 
     def test_selection_stays_editable_by_default_after_checkout(self):
         self.app.device.set("test-device")
         self.app.scan()
         self.settle()
-        self.assertFalse(self.app.auto_lock_selection.get())
         self.app.checkout()
         self.settle()
         self.app.check_buttons[1].invoke()
@@ -201,26 +234,8 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.app.selected_indices(), [0, 1, 2])
         self.assertEqual(len(self.bridge.messages), 1)
         self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "medium", "long"])
-        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
-
-    def test_auto_lock_toggle_unlocks_without_resetting_selection(self):
-        self.app.device.set("test-device")
-        self.app.scan()
-        self.settle()
-        self.app.check_buttons[1].invoke()
-        self.app.auto_lock_toggle.invoke()
-        self.assertTrue(self.app.auto_lock_selection.get())
-        self.app.checkout()
-        self.settle()
-        self.assertTrue(self.app.all_button.instate(["disabled"]))
-        self.assertTrue(self.app.none_button.instate(["disabled"]))
-        self.assertTrue(all(button.instate(["disabled"]) for button in self.app.check_buttons))
-        self.app.auto_lock_toggle.invoke()
-        self.assertEqual(self.app.selected_indices(), [0, 2])
-        self.assertTrue(all(button.instate(["!disabled"]) for button in self.app.check_buttons))
-        self.app.check_buttons[2].invoke()
-        self.assertEqual(self.app.selected_indices(), [0])
-        self.assertEqual(self.bridge.messages[0]["expectedProducts"], ["short", "long"])
+        self.app.checkout_button.invoke()
+        self.assertIn("already open", self.app.status.get())
 
     def test_inflight_edits_do_not_change_submitted_selection(self):
         self.app.device.set("test-device")
@@ -239,10 +254,6 @@ class DesktopTests(unittest.TestCase):
                 self.assertTrue(entered.wait(2))
                 self.app.none_button.invoke()
                 self.assertEqual(self.app.selected_indices(), [])
-                self.app.auto_lock_toggle.invoke()
-                self.assertTrue(self.app.all_button.instate(["disabled"]))
-                self.app.auto_lock_toggle.invoke()
-                self.assertTrue(self.app.all_button.instate(["!disabled"]))
             finally:
                 release.set()
             self.settle()
@@ -256,8 +267,75 @@ class DesktopTests(unittest.TestCase):
             self.app.checkout_button.invoke()
             self.settle()
         self.assertIn("Offer unavailable", self.app.status.get())
-        self.assertTrue(self.app.checkout_button.instate(["disabled"]))
+        self.app.checkout_button.invoke()
+        self.assertIn("already open", self.app.status.get())
         self.assertTrue(self.app.finish_button.instate(["!disabled"]))
+
+    def test_drag_reorders_offers_and_launches_in_dragged_order(self):
+        import types
+        self.bridge.offers = [
+            offer("g1.2tb.ai.2months_eft", 2),
+            offer("g1.play.helium", 12),
+            offer("g1.2tb.ai.18months_eft", 18),
+        ]
+        self.root.deiconify()
+        self.app.device.set("test-device")
+        self.app.scan()
+        self.settle()
+        self.root.update_idletasks()
+        self.root.update()
+        # Initial order: 2m (0), helium 12m (1), 18m (2)
+        self.assertEqual(
+            [self.app.offers[i]["product"] for i in self.app.selected_indices()],
+            ["g1.2tb.ai.2months_eft", "g1.play.helium", "g1.2tb.ai.18months_eft"],
+        )
+        # Drag last row (18m) above the first row (2m) using drag handlers
+        bottom_row = self.app.row_frames[2]
+        top_row = self.app.row_frames[0]
+        self.app.start_drag(bottom_row, types.SimpleNamespace(y_root=bottom_row.winfo_rooty() + 8))
+        self.app.drag_motion(types.SimpleNamespace(y_root=top_row.winfo_rooty() + 2))
+        self.app.end_drag()
+        self.assertEqual(
+            [button.cget("text") for button in self.app.check_buttons],
+            ["1", "2", "3"],
+        )
+        # Also move middle row down so final order is: 18m -> helium 12m -> 2m
+        self.app.move_offer(1, 2)
+        self.assertEqual(
+            [self.app.offers[i]["product"] for i in self.app.selected_indices()],
+            ["g1.2tb.ai.18months_eft", "g1.play.helium", "g1.2tb.ai.2months_eft"],
+        )
+        # Uncheck middle row (helium) and start registration: checkout must receive [18m, 2m]
+        self.app.check_buttons[1].invoke()
+        self.app.checkout_button.invoke()
+        self.settle()
+        self.assertEqual(
+            self.bridge.messages[0]["expectedProducts"],
+            ["g1.2tb.ai.18months_eft", "g1.2tb.ai.2months_eft"],
+        )
+        self.assertEqual(
+            [item["product"] for item in self.bridge.messages[0]["items"]],
+            ["g1.2tb.ai.18months_eft", "g1.2tb.ai.2months_eft"],
+        )
+
+    def test_preflight_refresh_preserves_custom_row_order(self):
+        self.app.device.set("test-device")
+        self.app.scan()
+        self.settle()
+        self.app.move_offer(2, 0)
+        self.app.move_offer(2, 1)
+        self.assertEqual(
+            [self.app.offers[i]["product"] for i in self.app.selected_indices()],
+            ["long", "medium", "short"],
+        )
+        # Simulate an offer changing on preflight while keeping two offers valid
+        self.bridge.offers = [offer("short", 1), offer("long", 12), offer("extra", 6)]
+        self.app.checkout_button.invoke()
+        self.settle()
+        self.assertEqual(
+            [self.app.offers[i]["product"] for i in self.app.check_offer_indices],
+            ["long", "short", "extra"],
+        )
 
     def test_close_during_launch_waits_for_manual_confirmation(self):
         self.app.device.set("test-device")

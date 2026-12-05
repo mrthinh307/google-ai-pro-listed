@@ -65,6 +65,7 @@ class SessionWorker:
 
 class TrialManager:
     BG = "#f3f5fa"
+    DRAG_BG = "#eef3fc"
     INK = "#192944"
     MUTED = "#56647b"
     ACCENT = "#294d91"
@@ -81,9 +82,12 @@ class TrialManager:
         self.close_requested = False
         self.active = False
         self.offers = []
+        self.row_frames = []
         self.check_vars = []
         self.check_offer_indices = []
         self.check_buttons = []
+        self.product_labels = []
+        self.dragged_frame = None
         self.logs = []
         self.log_window = None
         self.device = tk.StringVar()
@@ -111,9 +115,12 @@ class TrialManager:
         style.configure("TLabel", background=self.BG)
         style.configure("Card.TFrame", background="white")
         style.configure("Card.TLabel", background="white")
+        style.configure("Drag.TFrame", background=self.DRAG_BG)
+        style.configure("Drag.TLabel", background=self.DRAG_BG)
         style.configure("Section.TLabel", background="white", font=("Segoe UI", 11, "bold"))
         style.configure("Muted.TLabel", foreground=self.MUTED)
         style.configure("CardMuted.TLabel", background="white", foreground=self.MUTED)
+        style.configure("DragMuted.TLabel", background=self.DRAG_BG, foreground=self.MUTED)
         style.configure("TButton", padding=(12, 6), background="#e8edf6", borderwidth=0)
         style.map("TButton", background=[("active", "#dbe4f4")], foreground=[("disabled", "#7b8495")])
         style.configure("Primary.TButton", background=self.ACCENT, foreground="white", font=("Segoe UI", 10, "bold"))
@@ -121,6 +128,7 @@ class TrialManager:
                   foreground=[("disabled", "#66758c"), ("!disabled", "white")])
         style.configure("TCombobox", padding=7)
         style.configure("Offer.TCheckbutton", background="white", padding=8, indicatorsize=17)
+        style.configure("DragOffer.TCheckbutton", background=self.DRAG_BG, padding=8, indicatorsize=17)
         style.configure("Row.TSeparator", background="#e2e7f0")
         style.configure("Horizontal.TProgressbar", troughcolor=self.BG, background=self.ACCENT, borderwidth=0)
         style.configure("Header.TLabel", background="#eaf0f8", foreground=self.INK, padding=(12, 8),
@@ -180,7 +188,7 @@ class TrialManager:
         scrollbar.grid(row=1, column=1, sticky="ns")
         self.canvas.configure(yscrollcommand=scrollbar.set)
         self.rows = ttk.Frame(self.canvas, style="Card.TFrame")
-        self.configure_columns(self.rows)
+        self.rows.columnconfigure(0, weight=1)
         self.rows_window = self.canvas.create_window((0, 0), window=self.rows, anchor="nw")
         self.rows.bind("<Configure>", lambda _event: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", self.resize_table)
@@ -210,15 +218,15 @@ class TrialManager:
 
     @staticmethod
     def configure_columns(widget):
-        for column, width in enumerate((85, 155, 125)):
+        for column, width in enumerate((105, 155, 125)):
             widget.columnconfigure(column, minsize=width)
         widget.columnconfigure(3, weight=1)
 
     def resize_table(self, event):
         self.canvas.itemconfigure(self.rows_window, width=event.width)
-        for child in self.rows.winfo_children():
-            if isinstance(child, ttk.Label) and child.grid_info().get("column") == 3:
-                child.configure(wraplength=max(180, event.width - 395))
+        wrap = max(180, event.width - 410)
+        for label in self.product_labels:
+            label.configure(wraplength=wrap)
 
     def scroll_table(self, event):
         widget = self.root.winfo_containing(event.x_root, event.y_root)
@@ -231,16 +239,12 @@ class TrialManager:
     def update_controls(self):
         self.device_combo.configure(state="readonly")
         if self.pending or self.checkout_in_flight:
-            note = "Selection stays editable. Changes do not update a checkout already sent to Google Play."
+            note = "Selection and order stay editable. Changes do not update a checkout already sent to Google Play."
         else:
-            note = "All offers start selected. Uncheck any you do not want. Trial periods are not added together."
+            note = "Drag rows (or press Alt+Up / Alt+Down) to set registration order. Uncheck any you do not want."
         self.selection_note.set(note)
         selected = self.selected_indices()
-        current_count = sum(offer.get("source") != "ai_2028_only" for offer in self.offers)
-        extra_count = len(self.offers) - current_count
-        self.count.set("%d offers / %d selected  ·  %d AI-2028-only" % (
-            len(self.offers), len(selected), extra_count,
-        ))
+        self.count.set("%d offers / %d selected" % (len(self.offers), len(selected)))
         self.google_one_queue.refresh({
             (self.offers[i]["product"], self.offers[i]["offerId"]): pro_trials.months_label(self.offers[i]["months"])
             for i in selected
@@ -297,49 +301,59 @@ class TrialManager:
             value.set(selected)
         self.update_controls()
 
-    def render_offers(self, offers, selected_keys=None):
+    def render_offers(self, offers, selected_keys=None, preferred_order=None):
+        self.end_drag()
         for child in self.rows.winfo_children():
             child.destroy()
         self.offers = offers
+        self.row_frames = []
         self.check_vars = []
         self.check_offer_indices = []
         self.check_buttons = []
-        row = 0
-        sections = (
-            ("AI-2028-only offers", [i for i, offer in enumerate(offers) if offer.get("source") == "ai_2028_only"]),
-            ("Current project offers", [i for i, offer in enumerate(offers) if offer.get("source") != "ai_2028_only"]),
-        )
-        for section, indices in sections:
-            if not indices and section != "AI-2028-only offers":
-                continue
-            ttk.Label(self.rows, text="%s  ·  %d" % (section, len(indices)),
-                      style="Section.TLabel", anchor="w").grid(
-                row=row, column=0, columnspan=4, sticky="ew", padx=12, pady=(10, 5))
-            row += 1
-            if not indices:
-                ttk.Label(self.rows,
-                          text="No eligible AI-2028-only free trials for this account. "
-                               "Only $0 first-phase offers are included.",
-                          style="CardMuted.TLabel", anchor="w", justify="left", wraplength=720).grid(
-                    row=row, column=0, columnspan=4, sticky="ew", padx=12, pady=(6, 12))
-                row += 1
-            for index in indices:
-                offer = offers[index]
-                identity = (offer["product"], offer["offerId"])
-                selected = tk.BooleanVar(value=selected_keys is None or identity in selected_keys)
-                self.check_vars.append(selected)
-                self.check_offer_indices.append(index)
-                button = ttk.Checkbutton(self.rows, text=str(index + 1), variable=selected,
-                                         command=self.update_controls, style="Offer.TCheckbutton")
-                button.grid(row=row, column=0, sticky="w", padx=8, pady=5)
-                self.check_buttons.append(button)
-                for col, text in ((1, pro_trials.months_label(offer["months"])), (2, "Free trial"),
-                                  (3, offer["product"] + "\n" + offer["offerId"])):
-                    ttk.Label(self.rows, text=text, style="Card.TLabel", anchor="w").grid(
-                        row=row, column=col, sticky="ew", padx=12, pady=5)
-                ttk.Separator(self.rows, style="Row.TSeparator").grid(
-                    row=row + 1, column=0, columnspan=4, sticky="ew")
-                row += 2
+        self.product_labels = []
+        default_indices = list(range(len(offers)))
+        if preferred_order is not None:
+            by_key = {(offers[i]["product"], offers[i]["offerId"]): i for i in default_indices}
+            ordered_indices = [by_key.pop(key) for key in preferred_order if key in by_key] + list(by_key.values())
+        else:
+            ordered_indices = default_indices
+        wrap = max(180, self.canvas.winfo_width() - 410)
+        for pos, index in enumerate(ordered_indices):
+            offer = offers[index]
+            identity = (offer["product"], offer["offerId"])
+            selected = tk.BooleanVar(value=selected_keys is None or identity in selected_keys)
+            row_frame = ttk.Frame(self.rows, style="Card.TFrame")
+            self.configure_columns(row_frame)
+            row_frame.grid(row=pos, column=0, sticky="ew")
+            select_cell = ttk.Frame(row_frame, style="Card.TFrame")
+            select_cell.grid(row=0, column=0, sticky="w", padx=(8, 4), pady=5)
+            grip = ttk.Label(select_cell, text="⋮⋮", style="CardMuted.TLabel", cursor="fleur")
+            grip.pack(side="left", padx=(0, 4))
+            button = ttk.Checkbutton(select_cell, text=str(pos + 1), variable=selected,
+                                     command=self.update_controls, style="Offer.TCheckbutton")
+            button.pack(side="left")
+            period_label = ttk.Label(row_frame, text=pro_trials.months_label(offer["months"]),
+                                     style="Card.TLabel", anchor="w", cursor="fleur")
+            period_label.grid(row=0, column=1, sticky="ew", padx=12, pady=5)
+            phase_label = ttk.Label(row_frame, text="Free trial", style="Card.TLabel", anchor="w", cursor="fleur")
+            phase_label.grid(row=0, column=2, sticky="ew", padx=12, pady=5)
+            product_label = ttk.Label(row_frame, text=offer["product"] + "\n" + offer["offerId"],
+                                      style="Card.TLabel", anchor="w", wraplength=wrap, cursor="fleur")
+            product_label.grid(row=0, column=3, sticky="ew", padx=12, pady=5)
+            ttk.Separator(row_frame, style="Row.TSeparator").grid(
+                row=1, column=0, columnspan=4, sticky="ew")
+            row_frame._styled = (row_frame, select_cell, grip, button, period_label, phase_label, product_label)
+            for draggable in (row_frame, select_cell, grip, period_label, phase_label, product_label):
+                draggable.bind("<ButtonPress-1>", lambda event, f=row_frame: self.start_drag(f, event))
+                draggable.bind("<B1-Motion>", self.drag_motion)
+                draggable.bind("<ButtonRelease-1>", self.end_drag)
+            button.bind("<Alt-Up>", lambda _event, f=row_frame: self._nudge_row(f, -1))
+            button.bind("<Alt-Down>", lambda _event, f=row_frame: self._nudge_row(f, 1))
+            self.row_frames.append(row_frame)
+            self.check_vars.append(selected)
+            self.check_offer_indices.append(index)
+            self.check_buttons.append(button)
+            self.product_labels.append(product_label)
         if offers:
             self.empty.place_forget()
         else:
@@ -347,6 +361,78 @@ class TrialManager:
             self.empty.place(relx=0.5, rely=0.5, anchor="center")
         self.canvas.yview_moveto(0)
         self.update_controls()
+
+    @staticmethod
+    def _set_row_dragging(row_frame, dragging):
+        frame, select_cell, grip, button, period_label, phase_label, product_label = row_frame._styled
+        frame_style = "Drag.TFrame" if dragging else "Card.TFrame"
+        label_style = "Drag.TLabel" if dragging else "Card.TLabel"
+        frame.configure(style=frame_style)
+        select_cell.configure(style=frame_style)
+        grip.configure(style="DragMuted.TLabel" if dragging else "CardMuted.TLabel")
+        button.configure(style="DragOffer.TCheckbutton" if dragging else "Offer.TCheckbutton")
+        for label in (period_label, phase_label, product_label):
+            label.configure(style=label_style)
+
+    def move_offer(self, from_pos, to_pos):
+        count = len(self.row_frames)
+        if not (0 <= from_pos < count and 0 <= to_pos < count) or from_pos == to_pos:
+            return False
+        for items in (self.row_frames, self.check_vars, self.check_offer_indices,
+                      self.check_buttons, self.product_labels):
+            items.insert(to_pos, items.pop(from_pos))
+        for pos, (frame, button) in enumerate(zip(self.row_frames, self.check_buttons)):
+            frame.grid_configure(row=pos)
+            button.configure(text=str(pos + 1))
+        self.rows.update_idletasks()
+        self.update_controls()
+        return True
+
+    def _nudge_row(self, row_frame, delta):
+        if row_frame in self.row_frames:
+            pos = self.row_frames.index(row_frame)
+            self.move_offer(pos, pos + delta)
+        return "break"
+
+    def start_drag(self, row_frame, _event=None):
+        if row_frame not in self.row_frames:
+            return
+        self.end_drag()
+        self.dragged_frame = row_frame
+        self._set_row_dragging(row_frame, True)
+        self.check_buttons[self.row_frames.index(row_frame)].focus_set()
+
+    def drag_motion(self, event):
+        if self.dragged_frame is None or self.dragged_frame not in self.row_frames:
+            return
+        canvas_top = self.canvas.winfo_rooty()
+        canvas_height = self.canvas.winfo_height()
+        if canvas_height > 48:
+            if event.y_root < canvas_top + 24:
+                self.canvas.yview_scroll(-1, "units")
+            elif event.y_root > canvas_top + canvas_height - 24:
+                self.canvas.yview_scroll(1, "units")
+        from_pos = self.row_frames.index(self.dragged_frame)
+        to_pos = from_pos
+        for i in range(from_pos):
+            frame = self.row_frames[i]
+            if event.y_root <= frame.winfo_rooty() + frame.winfo_height() / 2:
+                to_pos = i
+                break
+        else:
+            for i in range(len(self.row_frames) - 1, from_pos, -1):
+                frame = self.row_frames[i]
+                if event.y_root >= frame.winfo_rooty() + frame.winfo_height() / 2:
+                    to_pos = i
+                    break
+        if to_pos != from_pos:
+            self.move_offer(from_pos, to_pos)
+
+    def end_drag(self, _event=None):
+        if self.dragged_frame is not None:
+            if self.dragged_frame in self.row_frames:
+                self._set_row_dragging(self.dragged_frame, False)
+            self.dragged_frame = None
 
     def poll(self):
         for _ in range(200):
@@ -403,11 +489,15 @@ class TrialManager:
                     self.checkout_in_flight = False
                     refreshed = self.worker.session.offers
                     if refreshed and refreshed is not self.offers:
+                        preferred_order = [
+                            (self.offers[index]["product"], self.offers[index]["offerId"])
+                            for index in self.check_offer_indices
+                        ]
                         selected_keys = {
                             (self.offers[index]["product"], self.offers[index]["offerId"])
                             for index in self.selected_indices()
                         }
-                        self.render_offers(refreshed, selected_keys)
+                        self.render_offers(refreshed, selected_keys, preferred_order=preferred_order)
                     message += " The saved list was refreshed; review your selection and try again."
                 display = message if len(message) <= 300 else message[:260] + "... See View log for details."
                 self.set_status(display or "Operation failed. See the log for details.", True)
@@ -419,6 +509,7 @@ class TrialManager:
         self.poll_id = self.root.after(80, self.poll)
 
     def destroy(self):
+        self.progress.stop()
         for timer in (self.poll_id, self.refresh_id):
             if timer is not None:
                 self.root.after_cancel(timer)

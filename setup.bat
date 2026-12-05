@@ -41,10 +41,6 @@ if not exist "_plan_a_lib\modules\module_910.apk" (
   echo [ERROR] Missing _plan_a_lib\modules\module_910.apk. Download the complete project.
   goto failed
 )
-if not exist "ai_2028_only_skus.json" (
-  echo [ERROR] Missing ai_2028_only_skus.json. Download the complete project.
-  goto failed
-)
 "%PY%" -c "import pro_trials, subprocess; subprocess.run([pro_trials.adb_path(), 'version'], check=True, timeout=8, stdin=subprocess.DEVNULL)"
 if errorlevel 1 (
   echo [ERROR] Install MuMu or add Android platform-tools to PATH, then rerun setup.

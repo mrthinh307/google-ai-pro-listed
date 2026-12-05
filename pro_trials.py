@@ -28,6 +28,7 @@ from session_lock import SessionLease
 # Candidate SKUs
 # ---------------------------------------------------------------------------
 CANDIDATE_SKUS = [
+    "g1.play.helium",
     "g1.2tb.ai.18months_eft",
     "g1.2tb.ai.15months_eft",
     "g1.2tb.ai.12months_eft",

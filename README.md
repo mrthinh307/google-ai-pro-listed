@@ -19,16 +19,13 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 1. Open the emulator and wait for the Android home screen.
 2. Double-click `start_trials.bat` to open the desktop manager.
 3. The first online device is selected automatically. Click **Scan offers**.
-4. All offers start checked. Uncheck any you do not want, then click **Start registration**.
+4. All offers start checked. Drag rows (or press `Alt+Up` / `Alt+Down`) to set your registration order, uncheck any you do not want, then click **Start registration**.
 5. Confirm **Subscribe** yourself in Google Play after reviewing prices and renewal dates.
 6. Click **Finish session** after completing or cancelling checkout. You can scan again.
 
-The offer table has separate **Current project offers** and **AI-2028-only offers**
-sections. The second section compares the AI-2028 SKU catalog with this project's
-catalog, then shows only offers actually returned for the signed-in account whose
-first phase costs exactly $0. Percentage discounts such as 75%, 80%, 85%, and 90%
-are excluded. The AI-2028-only section remains visible when no matching trial is available.
-Its candidate SKUs are kept in `ai_2028_only_skus.json`.
+The offer table shows only eligible trials returned for the signed-in account whose
+first phase costs exactly $0, in one reorderable list so you can freely arrange
+checkout order.
 
 The table, selection controls, device selector, and action buttons stay available
 while operations run. Actions execute in click order. If checkout is already open,
