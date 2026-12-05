@@ -12,19 +12,19 @@ if not exist "%PY%" (
   pause
   exit /b 1
 )
-"%PY%" -c "import sys, frida; assert sys.version_info[:2] == (3, 13); assert frida.__version__ == '16.5.9'" >nul 2>&1
+"%PY%" -c "import sys, frida, tkinter; assert sys.version_info[:2] == (3, 13); assert frida.__version__ == '16.5.9'" >nul 2>&1
 if errorlevel 1 (
-  echo [ERROR] Python or Frida is unavailable or incompatible. Run setup.bat.
+  echo [ERROR] Python, Tkinter, or Frida is unavailable. Run setup.bat.
   pause
   exit /b 1
 )
 echo ============================================================
-echo   Google AI Pro - All Trial Offers
+echo   Google AI Pro - Trial Manager
 echo ============================================================
-echo This tool lists trial offers and opens all of them in one checkout.
-echo Review the actual price and renewal terms in Google Play.
+echo Opening the offer manager. All scanned offers start selected.
+echo Select offers and click Start registration. Confirm manually in Google Play.
 echo.
-"%PY%" "pro_trials.py" --all-offers
+"%PY%" "trial_manager.py"
 set "RESULT=%ERRORLEVEL%"
 echo.
 pause

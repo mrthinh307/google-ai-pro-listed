@@ -26,6 +26,11 @@ if errorlevel 1 (
   echo Keep Python 3.13 installed. If the project was moved, rename .venv and rerun setup.
   goto failed
 )
+"%PY%" -c "import tkinter; print('[OK] Tcl/Tk', tkinter.Tcl().eval('info patchlevel'))"
+if errorlevel 1 (
+  echo [ERROR] Modify your Python 3.13 installation and enable Tcl/Tk and IDLE.
+  goto failed
+)
 "%PY%" -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 "%PY%" -m pip check

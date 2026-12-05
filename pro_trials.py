@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from session_lock import SessionLease
 
 
 # ---------------------------------------------------------------------------
@@ -74,8 +75,9 @@ def months_label(months):
     if abs(months - round(months)) < 0.01:
         n = int(round(months))
         if n % 12 == 0 and n >= 12:
-            return "%d months (%d years)" % (n, n // 12)
-        return "%d months" % n
+            years = n // 12
+            return "%d months (%d year%s)" % (n, years, "" if years == 1 else "s")
+        return "%d month%s" % (n, "" if n == 1 else "s")
     return "%.1f months" % months
 
 
@@ -321,7 +323,7 @@ def scan_trials(bridge, candidates):
             continue
         head = phases[0]
         try:
-            micros = int(head.get("micros") or -1)
+            micros = int(head.get("micros"))
         except (TypeError, ValueError):
             continue
         if micros != 0:
@@ -453,7 +455,7 @@ def main(argv=None):
 
     M = load_bridge(serial)
     try:
-        with M.FridaBridge() as bridge:
+        with SessionLease(), M.FridaBridge() as bridge:
             trials = scan_trials(bridge, candidates)
             if trials is None:
                 return 1

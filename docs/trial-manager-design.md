@@ -1,0 +1,18 @@
+# Trial manager
+
+The desktop surface follows the supplied reference: device controls above a large
+checkbox table, with scan, registration, and finish-session actions below it.
+All text remains English. This is an operational tool used beside an emulator;
+light neutral surfaces and native Segoe UI typography support quick reading.
+
+The palette uses a light blue-gray background, white content areas, dark navy text,
+and blue for the primary action. Status messages use text as well as color.
+Native checkboxes support mouse and keyboard selection; every scan checks all rows.
+The table scrolls independently while the action buttons remain visible.
+
+One background worker owns the device session. Scanning never opens checkout.
+The displayed snapshot stays attached to the selected device until finish or close.
+Registration sends only the checked rows and never presses Subscribe. Checkout
+blocks additional launches and device changes until the user finishes the session.
+Loading, empty, no-device, rejected-checkout, and connection-error states remain
+visible in the window; details are available in the session log.

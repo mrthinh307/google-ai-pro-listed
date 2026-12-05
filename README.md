@@ -1,6 +1,6 @@
 # Google AI Pro Trial Checker
 
-List available Pro trials and open all discovered offers in one Google Play checkout.
+Review available Pro trials in a desktop table and open checkout for the offers you select.
 
 ## Setup (Windows)
 
@@ -17,15 +17,20 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 ## Run
 
 1. Open the emulator and wait for the Android home screen.
-2. Double-click `start_trials.bat`.
-3. The tool automatically selects and displays the first online device.
-4. Review the offers and checkout. Confirm manually in Google Play only after
-   checking the price and renewal dates.
+2. Double-click `start_trials.bat` to open the desktop manager.
+3. The first online device is selected automatically. Click **Scan offers**.
+4. All offers start checked. Uncheck any you do not want, then click **Start registration**.
+5. Confirm **Subscribe** yourself in Google Play after reviewing prices and renewal dates.
+6. Click **Finish session** after completing or cancelling checkout. You can scan again.
+
+Keep the same Google account during a session. If you switch accounts in the
+emulator, finish the session and scan again. Only one tool session can run at a time.
 
 Use `scan_trials.bat` to list offers without opening checkout.
 Optional: run `choose_offer.bat` to open just one offer. Enter its number and
-press Enter, or enter `0` to cancel. `start_trials.bat` still opens all offers.
+press Enter, or enter `0` to cancel.
 The equivalent CLI option is `--choose-offer`.
+For the original all-offers CLI, run `.venv\Scripts\python.exe pro_trials.py`.
 To use a different device, run `.venv\Scripts\python.exe pro_trials.py --serial SERIAL`.
 Availability depends on your account; trial durations are not added together.
 
