@@ -77,6 +77,7 @@ class TrialManager:
         self.active = False
         self.offers = []
         self.check_vars = []
+        self.check_offer_indices = []
         self.check_buttons = []
         self.logs = []
         self.log_window = None
@@ -228,7 +229,7 @@ class TrialManager:
             self.canvas.yview_scroll(-int(event.delta / 120), "units")
 
     def selected_indices(self):
-        return [index for index, value in enumerate(self.check_vars) if value.get()]
+        return [offer_index for offer_index, value in zip(self.check_offer_indices, self.check_vars) if value.get()]
 
     def selection_locked(self):
         return (self.closing or (self.busy and not self.checkout_in_flight)
@@ -261,7 +262,11 @@ class TrialManager:
         else:
             note = "All offers start selected. Uncheck any you do not want. Trial periods are not added together."
         self.selection_note.set(note)
-        self.count.set("%d offers / %d selected" % (len(self.offers), len(self.selected_indices())))
+        current_count = sum(offer.get("source") != "ai_2028_only" for offer in self.offers)
+        extra_count = len(self.offers) - current_count
+        self.count.set("%d offers / %d selected  ·  %d AI-2028-only" % (
+            len(self.offers), len(self.selected_indices()), extra_count,
+        ))
         self.device_combo.bind("<<ComboboxSelected>>", lambda _event: self.update_controls())
 
     def set_status(self, text, error=False):
@@ -314,20 +319,36 @@ class TrialManager:
             child.destroy()
         self.offers = offers
         self.check_vars = []
+        self.check_offer_indices = []
         self.check_buttons = []
-        for index, offer in enumerate(offers):
-            row = index * 2
-            selected = tk.BooleanVar(value=True)
-            self.check_vars.append(selected)
-            button = ttk.Checkbutton(self.rows, text=str(index + 1), variable=selected,
-                                     command=self.update_controls, style="Offer.TCheckbutton")
-            button.grid(row=row, column=0, sticky="w", padx=8, pady=5)
-            self.check_buttons.append(button)
-            for col, text in ((1, pro_trials.months_label(offer["months"])), (2, "Free trial"),
-                              (3, offer["product"] + "\n" + offer["offerId"])):
-                ttk.Label(self.rows, text=text, style="Card.TLabel", anchor="w").grid(
-                    row=row, column=col, sticky="ew", padx=12, pady=5)
-            ttk.Separator(self.rows, style="Row.TSeparator").grid(row=row + 1, column=0, columnspan=4, sticky="ew")
+        row = 0
+        sections = (
+            ("Current project offers", [i for i, offer in enumerate(offers) if offer.get("source") != "ai_2028_only"]),
+            ("AI-2028-only offers", [i for i, offer in enumerate(offers) if offer.get("source") == "ai_2028_only"]),
+        )
+        for section, indices in sections:
+            if not indices:
+                continue
+            ttk.Label(self.rows, text="%s  ·  %d" % (section, len(indices)),
+                      style="Section.TLabel", anchor="w").grid(
+                row=row, column=0, columnspan=4, sticky="ew", padx=12, pady=(10, 5))
+            row += 1
+            for index in indices:
+                offer = offers[index]
+                selected = tk.BooleanVar(value=True)
+                self.check_vars.append(selected)
+                self.check_offer_indices.append(index)
+                button = ttk.Checkbutton(self.rows, text=str(index + 1), variable=selected,
+                                         command=self.update_controls, style="Offer.TCheckbutton")
+                button.grid(row=row, column=0, sticky="w", padx=8, pady=5)
+                self.check_buttons.append(button)
+                for col, text in ((1, pro_trials.months_label(offer["months"])), (2, "Free trial"),
+                                  (3, offer["product"] + "\n" + offer["offerId"])):
+                    ttk.Label(self.rows, text=text, style="Card.TLabel", anchor="w").grid(
+                        row=row, column=col, sticky="ew", padx=12, pady=5)
+                ttk.Separator(self.rows, style="Row.TSeparator").grid(
+                    row=row + 1, column=0, columnspan=4, sticky="ew")
+                row += 2
         if offers:
             self.empty.place_forget()
         else:

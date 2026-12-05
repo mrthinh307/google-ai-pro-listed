@@ -4,6 +4,9 @@ The desktop surface follows the supplied reference: device controls above a larg
 checkbox table, with scan, registration, and finish-session actions below it.
 All text remains English. This is an operational tool used beside an emulator;
 light neutral surfaces and native Segoe UI typography support quick reading.
+The offer table separates offers found by this project from offers found only in
+the AI-2028 catalog. The latter appears only when the current signed-in account
+returns the candidate as an eligible free trial.
 
 The palette uses a light blue-gray background, white content areas, dark navy text,
 and blue for the primary action. Status messages use text as well as color.

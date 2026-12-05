@@ -23,6 +23,12 @@ add its ADB folder (or Android platform-tools) to Windows `PATH` before setup.
 5. Confirm **Subscribe** yourself in Google Play after reviewing prices and renewal dates.
 6. Click **Finish session** after completing or cancelling checkout. You can scan again.
 
+The offer table has separate **Current project offers** and **AI-2028-only offers**
+sections. The second section compares the AI-2028 SKU catalog with this project's
+catalog, then shows only free trial offers actually returned for the signed-in account.
+AI-2028-only candidates are kept in `ai_2028_only_skus.json`; paid offers and unavailable
+offers do not appear in that section.
+
 **Auto-lock selection** is OFF by default, so checkboxes remain editable after
 opening checkout. Turn it ON to lock them during checkout; turn it OFF to unlock.
 Edits do not change an already-open checkout. Finish that session before starting another.

@@ -1,7 +1,26 @@
 """One device and one live offer snapshot per desktop session."""
 
+import json
+from pathlib import Path
+
 import pro_trials
 from session_lock import SessionLease
+
+AI_2028_SKU_PATH = Path(__file__).with_name("ai_2028_only_skus.json")
+
+
+def load_ai_2028_only_skus(path=AI_2028_SKU_PATH):
+    skus = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(skus, list) or any(not isinstance(sku, str) or not sku for sku in skus):
+        raise ValueError("AI-2028-only SKU catalog must contain a JSON list of non-empty strings.")
+    current = set(pro_trials.CANDIDATE_SKUS)
+    if len(skus) != len(set(skus)) or current.intersection(skus):
+        raise ValueError("AI-2028-only SKU catalog contains duplicates or SKUs already in the current catalog.")
+    return skus
+
+
+def candidate_skus():
+    return list(pro_trials.CANDIDATE_SKUS) + load_ai_2028_only_skus()
 
 
 def connect_bridge(serial):
@@ -14,6 +33,8 @@ class OfferSession:
         self.bridge = None
         self.serial = None
         self.offers = []
+        self.current_offers = []
+        self.ai_2028_only_offers = []
         self.checkout_pending = False
         self.lease = None
 
@@ -30,10 +51,15 @@ class OfferSession:
             self.bridge = bridge
             self.serial = serial
             bridge.__enter__()
-            offers = pro_trials.scan_trials(bridge, pro_trials.CANDIDATE_SKUS)
+            current_skus = set(pro_trials.CANDIDATE_SKUS)
+            offers = pro_trials.scan_trials(bridge, candidate_skus())
             if offers is None:
                 raise RuntimeError("Offer scan failed. Check the log, then scan again.")
+            for offer in offers:
+                offer["source"] = "current" if offer["product"] in current_skus else "ai_2028_only"
             self.offers = offers
+            self.current_offers = [offer for offer in offers if offer["source"] == "current"]
+            self.ai_2028_only_offers = [offer for offer in offers if offer["source"] == "ai_2028_only"]
             return [dict(offer) for offer in offers]
         except BaseException:
             self.close()
@@ -49,7 +75,7 @@ class OfferSession:
         if any(type(index) is not int or not 0 <= index < len(self.offers) for index in indices):
             raise ValueError("The selection is invalid. Scan offers again.")
         selected = [self.offers[index] for index in sorted(set(indices))]
-        current = pro_trials.scan_trials(self.bridge, pro_trials.CANDIDATE_SKUS)
+        current = pro_trials.scan_trials(self.bridge, candidate_skus())
         if current is None:
             raise RuntimeError("Could not recheck the selected offers. Finish the session and scan again.")
         fields = ("product", "offerId", "token", "period", "months")
@@ -68,6 +94,8 @@ class OfferSession:
         bridge, self.bridge = self.bridge, None
         self.serial = None
         self.offers = []
+        self.current_offers = []
+        self.ai_2028_only_offers = []
         self.checkout_pending = False
         try:
             if bridge is not None:
