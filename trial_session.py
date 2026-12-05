@@ -112,6 +112,15 @@ class OfferSession:
             raise RuntimeError("Google Play did not confirm checkout opened: %s" % message)
         return len(selected)
 
+    def open_checkout_keys(self, offer_keys):
+        if not offer_keys:
+            raise ValueError("Select at least one offer.")
+        available = {(offer["product"], offer["offerId"]): index
+                     for index, offer in enumerate(self.offers)}
+        if any(key not in available for key in offer_keys):
+            raise RuntimeError("Selected offers changed while queued. Review the updated table and try again.")
+        return self.open_checkout([available[key] for key in offer_keys])
+
     def finish(self):
         """Release the device connection but preserve scanned offers for the next action."""
         # The manager asks the user before calling finish while checkout is pending.

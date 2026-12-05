@@ -30,9 +30,10 @@ first phase costs exactly $0. Percentage discounts such as 75%, 80%, 85%, and 90
 are excluded. The AI-2028-only section remains visible when no matching trial is available.
 Its candidate SKUs are kept in `ai_2028_only_skus.json`.
 
-**Auto-lock selection** is OFF by default, so checkboxes remain editable after
-opening checkout. Turn it ON to lock them during checkout; turn it OFF to unlock.
-Edits do not change an already-open checkout. Finish that session before starting another.
+The table, selection controls, device selector, and action buttons stay available
+while operations run. Actions execute in click order. If checkout is already open,
+another registration click reports that state; finish the session before opening another.
+Table edits do not change a checkout already sent to Google Play.
 
 Keep the same Google account during a session. If you switch accounts in the
 emulator, finish the session and scan again. Only one tool session can run at a time.
